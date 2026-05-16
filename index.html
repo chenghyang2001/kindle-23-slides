@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kindle-23 Claude Code Blueprint 簡報瀏覽器</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { background: #1e293b; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  header h1 { font-size: 15px; font-weight: 600; color: #f1f5f9; }
+  header .badge { font-size: 12px; color: #94a3b8; margin-left: auto; }
+  nav { background: #1e293b; border-top: 1px solid #334155; padding: 6px 12px; display: flex; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+  nav button { background: #334155; color: #94a3b8; border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; transition: background 0.15s; }
+  nav button:hover { background: #475569; color: #e2e8f0; }
+  nav button.active { background: #3b82f6; color: #fff; }
+  .main { flex: 1; display: flex; overflow: hidden; }
+  .viewer { flex: 1; overflow: hidden; position: relative; cursor: grab; background: #0f172a; }
+  .viewer.grabbing { cursor: grabbing; }
+  .viewer img { position: absolute; max-width: none; transition: none; user-select: none; -webkit-user-drag: none; }
+  .controls { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); border-radius: 24px; padding: 6px 12px; }
+  .controls button { background: #334155; color: #e2e8f0; border: none; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+  .controls button:hover { background: #3b82f6; }
+  .controls .counter { font-size: 13px; color: #94a3b8; min-width: 70px; text-align: center; }
+  .controls select { background: #334155; color: #e2e8f0; border: none; border-radius: 6px; padding: 3px 6px; font-size: 12px; cursor: pointer; }
+  .thumb-strip { width: 100px; background: #1e293b; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; flex-shrink: 0; scrollbar-width: thin; scrollbar-color: #475569 #1e293b; }
+  .thumb-strip img { width: 100%; border-radius: 4px; cursor: pointer; border: 2px solid transparent; transition: border-color 0.15s; opacity: 0.6; }
+  .thumb-strip img.active { border-color: #3b82f6; opacity: 1; }
+  .progress { height: 3px; background: #334155; flex-shrink: 0; }
+  .progress-bar { height: 100%; background: #3b82f6; width: 0; transition: width 0.4s linear; }
+  .zoom-info { position: absolute; top: 10px; right: 12px; background: rgba(15,23,42,0.75); color: #94a3b8; font-size: 11px; padding: 3px 8px; border-radius: 4px; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kindle-23 Claude Code Blueprint 簡報瀏覽器</h1>
+  <span class="badge">119 張 · 8 章</span>
+</header>
+<nav id="chapNav"></nav>
+<div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+<div class="main">
+  <div class="viewer" id="viewer">
+    <img id="mainImg" src="" alt="" draggable="false">
+    <div class="zoom-info" id="zoomInfo">100%</div>
+    <div class="controls">
+      <button id="btnPrev" title="上一張">&#8592;</button>
+      <span class="counter" id="counter">1 / 119</span>
+      <button id="btnNext" title="下一張">&#8594;</button>
+      <button id="btnAuto" title="自動播放">&#9654;</button>
+      <select id="speedSel" title="速度">
+        <option value="1500">慢</option>
+        <option value="800" selected>中</option>
+        <option value="400">快</option>
+      </select>
+      <button id="btnZoomOut" title="縮小">&#8722;</button>
+      <button id="btnZoomIn" title="放大">&#43;</button>
+      <button id="btnZoomReset" title="重置">&#8635;</button>
+    </div>
+  </div>
+  <div class="thumb-strip" id="thumbStrip"></div>
+</div>
+<script>
+const IMAGES = [
+  { file: "ch01-slide-000.png", label: "第1天|AI導演藍圖-p001" },
+  { file: "ch01-slide-001.png", label: "第1天|AI導演藍圖-p002" },
+  { file: "ch01-slide-002.png", label: "第1天|AI導演藍圖-p003" },
+  { file: "ch01-slide-003.png", label: "第1天|AI導演藍圖-p004" },
+  { file: "ch01-slide-004.png", label: "第1天|AI導演藍圖-p005" },
+  { file: "ch01-slide-005.png", label: "第1天|AI導演藍圖-p006" },
+  { file: "ch01-slide-006.png", label: "第1天|AI導演藍圖-p007" },
+  { file: "ch01-slide-007.png", label: "第1天|AI導演藍圖-p008" },
+  { file: "ch01-slide-008.png", label: "第1天|AI導演藍圖-p009" },
+  { file: "ch01-slide-009.png", label: "第1天|AI導演藍圖-p010" },
+  { file: "ch01-slide-010.png", label: "第1天|AI導演藍圖-p011" },
+  { file: "ch01-slide-011.png", label: "第1天|AI導演藍圖-p012" },
+  { file: "ch01-slide-012.png", label: "第1天|AI導演藍圖-p013" },
+  { file: "ch01-slide-013.png", label: "第1天|AI導演藍圖-p014" },
+  { file: "ch01-slide-014.png", label: "第1天|AI導演藍圖-p015" },
+  { file: "ch01-slide-015.png", label: "第1天|AI導演藍圖-p016" },
+  { file: "ch02-slide-000.png", label: "第2天|AI軟體導演-p001" },
+  { file: "ch02-slide-001.png", label: "第2天|AI軟體導演-p002" },
+  { file: "ch02-slide-002.png", label: "第2天|AI軟體導演-p003" },
+  { file: "ch02-slide-003.png", label: "第2天|AI軟體導演-p004" },
+  { file: "ch02-slide-004.png", label: "第2天|AI軟體導演-p005" },
+  { file: "ch02-slide-005.png", label: "第2天|AI軟體導演-p006" },
+  { file: "ch02-slide-006.png", label: "第2天|AI軟體導演-p007" },
+  { file: "ch02-slide-007.png", label: "第2天|AI軟體導演-p008" },
+  { file: "ch02-slide-008.png", label: "第2天|AI軟體導演-p009" },
+  { file: "ch02-slide-009.png", label: "第2天|AI軟體導演-p010" },
+  { file: "ch03-slide-000.png", label: "第3天|ROGA藍圖-p001" },
+  { file: "ch03-slide-001.png", label: "第3天|ROGA藍圖-p002" },
+  { file: "ch03-slide-002.png", label: "第3天|ROGA藍圖-p003" },
+  { file: "ch03-slide-003.png", label: "第3天|ROGA藍圖-p004" },
+  { file: "ch03-slide-004.png", label: "第3天|ROGA藍圖-p005" },
+  { file: "ch03-slide-005.png", label: "第3天|ROGA藍圖-p006" },
+  { file: "ch03-slide-006.png", label: "第3天|ROGA藍圖-p007" },
+  { file: "ch03-slide-007.png", label: "第3天|ROGA藍圖-p008" },
+  { file: "ch03-slide-008.png", label: "第3天|ROGA藍圖-p009" },
+  { file: "ch03-slide-009.png", label: "第3天|ROGA藍圖-p010" },
+  { file: "ch03-slide-010.png", label: "第3天|ROGA藍圖-p011" },
+  { file: "ch03-slide-011.png", label: "第3天|ROGA藍圖-p012" },
+  { file: "ch03-slide-012.png", label: "第3天|ROGA藍圖-p013" },
+  { file: "ch03-slide-013.png", label: "第3天|ROGA藍圖-p014" },
+  { file: "ch03-slide-014.png", label: "第3天|ROGA藍圖-p015" },
+  { file: "ch03-slide-015.png", label: "第3天|ROGA藍圖-p016" },
+  { file: "ch03-slide-016.png", label: "第3天|ROGA藍圖-p017" },
+  { file: "ch03-slide-017.png", label: "第3天|ROGA藍圖-p018" },
+  { file: "ch03-slide-018.png", label: "第3天|ROGA藍圖-p019" },
+  { file: "ch04-slide-000.png", label: "第4天|滑板MVP藍圖-p001" },
+  { file: "ch04-slide-001.png", label: "第4天|滑板MVP藍圖-p002" },
+  { file: "ch04-slide-002.png", label: "第4天|滑板MVP藍圖-p003" },
+  { file: "ch04-slide-003.png", label: "第4天|滑板MVP藍圖-p004" },
+  { file: "ch04-slide-004.png", label: "第4天|滑板MVP藍圖-p005" },
+  { file: "ch04-slide-005.png", label: "第4天|滑板MVP藍圖-p006" },
+  { file: "ch04-slide-006.png", label: "第4天|滑板MVP藍圖-p007" },
+  { file: "ch04-slide-007.png", label: "第4天|滑板MVP藍圖-p008" },
+  { file: "ch04-slide-008.png", label: "第4天|滑板MVP藍圖-p009" },
+  { file: "ch04-slide-009.png", label: "第4天|滑板MVP藍圖-p010" },
+  { file: "ch04-slide-010.png", label: "第4天|滑板MVP藍圖-p011" },
+  { file: "ch04-slide-011.png", label: "第4天|滑板MVP藍圖-p012" },
+  { file: "ch04-slide-012.png", label: "第4天|滑板MVP藍圖-p013" },
+  { file: "ch04-slide-013.png", label: "第4天|滑板MVP藍圖-p014" },
+  { file: "ch04-slide-014.png", label: "第4天|滑板MVP藍圖-p015" },
+  { file: "ch04-slide-015.png", label: "第4天|滑板MVP藍圖-p016" },
+  { file: "ch04-slide-016.png", label: "第4天|滑板MVP藍圖-p017" },
+  { file: "ch04-slide-017.png", label: "第4天|滑板MVP藍圖-p018" },
+  { file: "ch04-slide-018.png", label: "第4天|滑板MVP藍圖-p019" },
+  { file: "ch05-slide-000.png", label: "第5天|堆疊法-p001" },
+  { file: "ch05-slide-001.png", label: "第5天|堆疊法-p002" },
+  { file: "ch05-slide-002.png", label: "第5天|堆疊法-p003" },
+  { file: "ch05-slide-003.png", label: "第5天|堆疊法-p004" },
+  { file: "ch05-slide-004.png", label: "第5天|堆疊法-p005" },
+  { file: "ch05-slide-005.png", label: "第5天|堆疊法-p006" },
+  { file: "ch05-slide-006.png", label: "第5天|堆疊法-p007" },
+  { file: "ch05-slide-007.png", label: "第5天|堆疊法-p008" },
+  { file: "ch05-slide-008.png", label: "第5天|堆疊法-p009" },
+  { file: "ch05-slide-009.png", label: "第5天|堆疊法-p010" },
+  { file: "ch05-slide-010.png", label: "第5天|堆疊法-p011" },
+  { file: "ch05-slide-011.png", label: "第5天|堆疊法-p012" },
+  { file: "ch05-slide-012.png", label: "第5天|堆疊法-p013" },
+  { file: "ch05-slide-013.png", label: "第5天|堆疊法-p014" },
+  { file: "ch06-slide-000.png", label: "第6天|AI除錯導演思維-p001" },
+  { file: "ch06-slide-001.png", label: "第6天|AI除錯導演思維-p002" },
+  { file: "ch06-slide-002.png", label: "第6天|AI除錯導演思維-p003" },
+  { file: "ch06-slide-003.png", label: "第6天|AI除錯導演思維-p004" },
+  { file: "ch06-slide-004.png", label: "第6天|AI除錯導演思維-p005" },
+  { file: "ch06-slide-005.png", label: "第6天|AI除錯導演思維-p006" },
+  { file: "ch06-slide-006.png", label: "第6天|AI除錯導演思維-p007" },
+  { file: "ch06-slide-007.png", label: "第6天|AI除錯導演思維-p008" },
+  { file: "ch06-slide-008.png", label: "第6天|AI除錯導演思維-p009" },
+  { file: "ch06-slide-009.png", label: "第6天|AI除錯導演思維-p010" },
+  { file: "ch06-slide-010.png", label: "第6天|AI除錯導演思維-p011" },
+  { file: "ch06-slide-011.png", label: "第6天|AI除錯導演思維-p012" },
+  { file: "ch06-slide-012.png", label: "第6天|AI除錯導演思維-p013" },
+  { file: "ch06-slide-013.png", label: "第6天|AI除錯導演思維-p014" },
+  { file: "ch06-slide-014.png", label: "第6天|AI除錯導演思維-p015" },
+  { file: "ch06-slide-015.png", label: "第6天|AI除錯導演思維-p016" },
+  { file: "ch07-slide-000.png", label: "第7天|五秒AI部署-p001" },
+  { file: "ch07-slide-001.png", label: "第7天|五秒AI部署-p002" },
+  { file: "ch07-slide-002.png", label: "第7天|五秒AI部署-p003" },
+  { file: "ch07-slide-003.png", label: "第7天|五秒AI部署-p004" },
+  { file: "ch07-slide-004.png", label: "第7天|五秒AI部署-p005" },
+  { file: "ch07-slide-005.png", label: "第7天|五秒AI部署-p006" },
+  { file: "ch07-slide-006.png", label: "第7天|五秒AI部署-p007" },
+  { file: "ch07-slide-007.png", label: "第7天|五秒AI部署-p008" },
+  { file: "ch07-slide-008.png", label: "第7天|五秒AI部署-p009" },
+  { file: "ch07-slide-009.png", label: "第7天|五秒AI部署-p010" },
+  { file: "ch07-slide-010.png", label: "第7天|五秒AI部署-p011" },
+  { file: "ch08-slide-000.png", label: "總結|數位導演藍圖-p001" },
+  { file: "ch08-slide-001.png", label: "總結|數位導演藍圖-p002" },
+  { file: "ch08-slide-002.png", label: "總結|數位導演藍圖-p003" },
+  { file: "ch08-slide-003.png", label: "總結|數位導演藍圖-p004" },
+  { file: "ch08-slide-004.png", label: "總結|數位導演藍圖-p005" },
+  { file: "ch08-slide-005.png", label: "總結|數位導演藍圖-p006" },
+  { file: "ch08-slide-006.png", label: "總結|數位導演藍圖-p007" },
+  { file: "ch08-slide-007.png", label: "總結|數位導演藍圖-p008" },
+  { file: "ch08-slide-008.png", label: "總結|數位導演藍圖-p009" },
+  { file: "ch08-slide-009.png", label: "總結|數位導演藍圖-p010" },
+  { file: "ch08-slide-010.png", label: "總結|數位導演藍圖-p011" },
+  { file: "ch08-slide-011.png", label: "總結|數位導演藍圖-p012" },
+  { file: "ch08-slide-012.png", label: "總結|數位導演藍圖-p013" },
+  { file: "ch08-slide-013.png", label: "總結|數位導演藍圖-p014" }
+];
+const CHAPTERS = [
+  { label: "第1天|AI導演藍圖", startIdx: 0, count: 16 },
+  { label: "第2天|AI軟體導演", startIdx: 16, count: 10 },
+  { label: "第3天|ROGA藍圖", startIdx: 26, count: 19 },
+  { label: "第4天|滑板MVP藍圖", startIdx: 45, count: 19 },
+  { label: "第5天|堆疊法", startIdx: 64, count: 14 },
+  { label: "第6天|AI除錯導演思維", startIdx: 78, count: 16 },
+  { label: "第7天|五秒AI部署", startIdx: 94, count: 11 },
+  { label: "總結|數位導演藍圖", startIdx: 105, count: 14 }
+];
+let cur = 0, zoom = 1, autoTimer = null, panX = 0, panY = 0;
+let dragging = false, startX = 0, startY = 0, imgW = 0, imgH = 0;
+const viewer = document.getElementById('viewer');
+const mainImg = document.getElementById('mainImg');
+const counter = document.getElementById('counter');
+const progressBar = document.getElementById('progressBar');
+const zoomInfo = document.getElementById('zoomInfo');
+const thumbStrip = document.getElementById('thumbStrip');
+const nav = document.getElementById('chapNav');
+CHAPTERS.forEach(ch => {
+  const btn = document.createElement('button');
+  btn.textContent = ch.label;
+  btn.addEventListener('click', () => goTo(ch.startIdx));
+  nav.appendChild(btn);
+});
+IMAGES.forEach((img, i) => {
+  const th = document.createElement('img');
+  th.src = img.file; th.title = img.label; th.loading = 'lazy';
+  th.addEventListener('click', () => goTo(i));
+  thumbStrip.appendChild(th);
+});
+function updateNavActive() {
+  const btns = nav.querySelectorAll('button');
+  CHAPTERS.forEach((ch, i) => { btns[i].classList.toggle('active', cur >= ch.startIdx && cur < ch.startIdx + ch.count); });
+}
+function updateThumb() {
+  thumbStrip.querySelectorAll('img').forEach((t, i) => t.classList.toggle('active', i === cur));
+  const th = thumbStrip.querySelectorAll('img')[cur];
+  if (th) th.scrollIntoView({block: 'nearest'});
+}
+function fitImage() {
+  const vw = viewer.clientWidth, vh = viewer.clientHeight;
+  imgW = mainImg.naturalWidth; imgH = mainImg.naturalHeight;
+  if (!imgW || !imgH) return;
+  zoom = Math.min(vw / imgW, vh / imgH);
+  panX = (vw - imgW * zoom) / 2; panY = (vh - imgH * zoom) / 2;
+  applyTransform();
+}
+function applyTransform() {
+  mainImg.style.width = imgW * zoom + 'px'; mainImg.style.height = imgH * zoom + 'px';
+  mainImg.style.left = panX + 'px'; mainImg.style.top = panY + 'px';
+  zoomInfo.textContent = Math.round(zoom * 100) + '%';
+}
+function goTo(i) {
+  if (i < 0 || i >= IMAGES.length) return;
+  cur = i; mainImg.src = IMAGES[cur].file; mainImg.onload = fitImage;
+  counter.textContent = (cur + 1) + ' / ' + IMAGES.length;
+  progressBar.style.width = ((cur + 1) / IMAGES.length * 100) + '%';
+  updateNavActive(); updateThumb();
+}
+document.getElementById('btnPrev').addEventListener('click', () => goTo(cur - 1));
+document.getElementById('btnNext').addEventListener('click', () => goTo(cur + 1));
+document.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') goTo(cur - 1); if (e.key === 'ArrowRight') goTo(cur + 1); });
+document.getElementById('btnAuto').addEventListener('click', () => {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').innerHTML = '&#9654;'; }
+  else {
+    const sp = +document.getElementById('speedSel').value;
+    autoTimer = setInterval(() => { if (cur + 1 >= IMAGES.length) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').innerHTML = '&#9654;'; return; } goTo(cur + 1); }, sp);
+    document.getElementById('btnAuto').innerHTML = '&#9646;&#9646;';
+  }
+});
+document.getElementById('btnZoomIn').addEventListener('click', () => { zoom *= 1.25; applyTransform(); });
+document.getElementById('btnZoomOut').addEventListener('click', () => { zoom /= 1.25; applyTransform(); });
+document.getElementById('btnZoomReset').addEventListener('click', fitImage);
+viewer.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  const rect = viewer.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  panX = mx - (mx - panX) * factor; panY = my - (my - panY) * factor;
+  zoom *= factor; applyTransform();
+}, {passive: false});
+viewer.addEventListener('mousedown', e => { dragging = true; startX = e.clientX - panX; startY = e.clientY - panY; viewer.classList.add('grabbing'); });
+window.addEventListener('mousemove', e => { if (!dragging) return; panX = e.clientX - startX; panY = e.clientY - startY; applyTransform(); });
+window.addEventListener('mouseup', () => { dragging = false; viewer.classList.remove('grabbing'); });
+window.addEventListener('resize', fitImage);
+goTo(0);
+</script>
+</body>
+</html>
