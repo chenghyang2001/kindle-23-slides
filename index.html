@@ -248,7 +248,7 @@ document.getElementById('btnAuto').addEventListener('click', () => {
   if (autoTimer) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').innerHTML = '&#9654;'; }
   else {
     const sp = +document.getElementById('speedSel').value;
-    autoTimer = setInterval(() => { if (cur + 1 >= IMAGES.length) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').innerHTML = '&#9654;'; return; } goTo(cur + 1); }, sp);
+    autoTimer = setInterval(() => { var chStart = 0, chEnd = IMAGES.length; for (var i = 0; i < CHAPTERS.length; i++) { if (cur >= CHAPTERS[i].startIdx && cur < CHAPTERS[i].startIdx + CHAPTERS[i].count) { chStart = CHAPTERS[i].startIdx; chEnd = chStart + CHAPTERS[i].count; break; } } goTo(cur + 1 < chEnd ? cur + 1 : chStart); }, sp);
     document.getElementById('btnAuto').innerHTML = '&#9646;&#9646;';
   }
 });
